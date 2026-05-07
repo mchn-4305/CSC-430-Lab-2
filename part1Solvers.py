@@ -125,7 +125,8 @@ def proof_by_unsat():
     x,y = Ints('x y')
     s = Solver()
 
-    # TODO: YOUR CODE HERE
+    s.add(y > 0)
+    s.add(Not(x + y > x))
 
     match s.check():
         case z3.unsat:
@@ -143,8 +144,13 @@ def demorgans_proof():
         """
         Print "No counterexample can be found, therefore the statement is true" if the given formula f is true, otherwise print "The formula f is false, with counterexample given by: " and the model that shows the formula to be false.
         """
-        # TODO: YOUR CODE HERE
-        pass
+        s = Solver()
+        s.add(Not(f))
+        match s.check():
+            case z3.unsat:
+                print("No counterexample can be found, therefore the statement is true")
+            case z3.sat:
+                print(f"The formula {f} is false, with counterexample given by: {s.model()}")
 
     prove(demorgan)
 
@@ -175,7 +181,36 @@ def wedding_planning():
     or
         "There is no acceptable seating arraignment"
     """
-    #TODO: YOUR CODE HERE
+    alice, bob, charlie = Ints('alice bob charlie')
+    guests = [("Alice", alice), ("Bob", bob), ("Charlie", charlie)]
+
+    s = Solver()
+
+    for _, seat in guests:
+        s.add(seat >= 0)
+        s.add(seat <= 2)
+
+    # Each guest must occupy a different seat.
+    s.add(Distinct(alice, bob, charlie))
+
+    # Alice does not sit next to Charlie.
+    s.add(Not(Or(alice == charlie + 1, charlie == alice + 1)))
+
+    # Alice does not sit on the leftmost chair.
+    s.add(alice != 0)
+
+    # Bob does not sit to the right of Charlie.
+    s.add(bob < charlie)
+
+    match s.check():
+        case z3.sat:
+            model = s.model()
+            by_seat = {}
+            for name, seat in guests:
+                by_seat[model.eval(seat).as_long()] = name
+            print(f"{by_seat[0]} sits on the left, {by_seat[1]} in the middle, and {by_seat[2]} on the right.")
+        case z3.unsat:
+            print("There is no acceptable seating arraignment")
 
 
 
@@ -202,7 +237,42 @@ def sudoku(puzzle):
     """
     Use print_sudoku to print your solution to puzzle or otherwise print "The puzzle is impossible.".
     """
-    #TODO: YOUR CODE HERE
+    cells = [[Int(f'sudoku_{r}_{c}') for c in range(9)] for r in range(9)]
+    s = Solver()
+
+    for r in range(9):
+        for c in range(9):
+            s.add(cells[r][c] >= 1)
+            s.add(cells[r][c] <= 9)
+            if puzzle[r][c] != 0:
+                s.add(cells[r][c] == puzzle[r][c])
+
+    for r in range(9):
+        s.add(Distinct(*cells[r]))
+
+    for c in range(9):
+        s.add(Distinct(*[cells[r][c] for r in range(9)]))
+
+    for box_r in range(0, 9, 3):
+        for box_c in range(0, 9, 3):
+            box = []
+            for r in range(box_r, box_r + 3):
+                for c in range(box_c, box_c + 3):
+                    box.append(cells[r][c])
+            s.add(Distinct(*box))
+
+    match s.check():
+        case z3.sat:
+            model = s.model()
+            solved = []
+            for r in range(9):
+                solved_row = []
+                for c in range(9):
+                    solved_row.append(model.eval(cells[r][c]).as_long())
+                solved.append(tuple(solved_row))
+            print_sudoku(tuple(solved))
+        case z3.unsat:
+            print("The puzzle is impossible.")
 
 
 
@@ -238,4 +308,19 @@ def coin_sum(total):
 
     Hint: You may need to run many related but slightly different model checks.
     """
-    # TODO: YOUR CODE HERE
+    coins = [p, n, d, q, f, c]
+
+    s = Solver()
+    for coin in coins:
+        s.add(coin >= 0)
+    s.add(p + 5*n + 10*d + 25*q + 50*f + 100*c == total)
+
+    count = 0
+    while s.check() == z3.sat:
+        model = s.model()
+        solution = [model.eval(coin).as_long() for coin in coins]
+        count += 1
+
+        s.add(Or(*[coins[i] != solution[i] for i in range(len(coins))]))
+
+    print(count)
